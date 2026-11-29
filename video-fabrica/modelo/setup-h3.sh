@@ -24,10 +24,13 @@ if [ ! -d ComfyUI ]; then
   git clone https://github.com/comfyanonymous/ComfyUI.git
 fi
 cd ComfyUI
-python3 -m pip install --upgrade pip
-pip install -r requirements.txt
+# v7 (2026-11-29g): venv obrigatório — pip do sistema do Ubuntu 24.04 trava em PEP 668
+[ -d .venv ] || python3 -m venv .venv
+PY="$PWD/.venv/bin/python"
+"$PY" -m pip install --upgrade pip
+"$PY" -m pip install -r requirements.txt
 # Torch com CUDA 13 (model card H3: int8_convrot prefere pytorch cu130; pods atuais rodam CUDA 13.x)
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
+"$PY" -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
 
 echo "=== [2/5] Nodes custom ==="
 mkdir -p custom_nodes && cd custom_nodes
@@ -38,7 +41,7 @@ mkdir -p custom_nodes && cd custom_nodes
 # ModelAttentionBackend, BlockSparseAttention, ResolutionSelector) já VÊM NO CORE
 # do ComfyUI desde a 0.30/0.35 — não há repo separado. git clone main cobre.
 # sageattention é opcional (acelera; sem ele o patch cai em fallback):
-pip install sageattention || true
+"$PY" -m pip install sageattention || true
 cd "$ROOT/ComfyUI"
 
 echo "=== [3/5] Pesos (~45 GB) ==="
@@ -72,11 +75,12 @@ IN="$ROOT/ComfyUI/input"; mkdir -p "$IN"
 cp -f "$ROOT/workflows/02_A_NATA_DO_GENJUTSU_H3_SWAP_TURBO_MAX_PREMIUM.json" "$IN/"
 cp -f "$ROOT/insumos/face-frontal.jpg" "$IN/"
 cp -f "$ROOT/insumos/clip-fonte.mp4" "$IN/"
+[ -f "$ROOT/insumos/BQT.mp4" ] && cp -f "$ROOT/insumos/BQT.mp4" "$IN/" || true
 
 echo "=== [5/5] Subir servidor ==="
 # Se um mini-servidor de log (cmd do pod) estiver segurando a 8188 durante o setup, solta agora:
 [ -f /tmp/logsrv.pid ] && kill "$(cat /tmp/logsrv.pid)" 2>/dev/null; sleep 1
-exec python3 main.py --listen 0.0.0.0 --port 8188 --auto-launch 2>&1 | tee "$ROOT/comfy-server.log"
+exec ./.venv/bin/python main.py --listen 0.0.0.0 --port 8188 --auto-launch 2>&1 | tee "$ROOT/comfy-server.log"
 # Obs.: --auto-launch abre UI só c/ desktop; no pod, usar o port-forward do RunPod (8188)
 # RAM: H3 int8 (21G) + encoder nvfp4 (~17G) NÃO cabem juntos em 24GB de uma vez —
 # ComfyUI faz offload p/ RAM sistêmica; pod com >=64GB RAM evitam travas de velocidade.
