@@ -52,8 +52,12 @@ dl() { # dl <url> <destino relativo dentro de models/>
   echo "  baixando: $2"
   curl -L --fail --retry 3 -o "$d.part" "$1" && mv "$d.part" "$d"
 }
-dl "$HF/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors" "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"   # 21 GB
-dl "$HF/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"         "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"         # ~17 GB
+# v8 (2026-11-29h): os dois pesos grandes descem EM PARALELO (~10min de ganho)
+dl "$HF/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors" "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors" &  # 21 GB
+P1=$!
+dl "$HF/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" &  # ~17 GB
+P2=$!
+wait "$P1"; wait "$P2"
 dl "$HF/vae/minimax_h3_video_vae_fp16.safetensors"                          "vae/minimax_h3_video_vae_fp16.safetensors"
 dl "$HF/vae/minimax_h3_audio_vae_fp32.safetensors"                          "vae/minimax_h3_audio_vae_fp32.safetensors"
 # LoRas (nomes EXATOS como os fluxos esperam)
@@ -72,9 +76,10 @@ fi
 
 echo "=== [4/5] Fluxo + insumos ==="
 IN="$ROOT/ComfyUI/input"; mkdir -p "$IN"
-cp -f "$ROOT/workflows/02_A_NATA_DO_GENJUTSU_H3_SWAP_TURBO_MAX_PREMIUM.json" "$IN/"
-cp -f "$ROOT/insumos/face-frontal.jpg" "$IN/"
-cp -f "$ROOT/insumos/clip-fonte.mp4" "$IN/"
+# v8: cópias tolerantes — BQT.mp4 pode vir depois via POST /upload/image na hora do render
+[ -f "$ROOT/workflows/02_A_NATA_DO_GENJUTSU_H3_SWAP_TURBO_MAX_PREMIUM.json" ] && cp -f "$ROOT/workflows/02_A_NATA_DO_GENJUTSU_H3_SWAP_TURBO_MAX_PREMIUM.json" "$IN/" || echo "  AVISO: fluxo ausente"
+[ -f "$ROOT/insumos/face-frontal.jpg" ] && cp -f "$ROOT/insumos/face-frontal.jpg" "$IN/" || echo "  AVISO: face ausente"
+[ -f "$ROOT/insumos/clip-fonte.mp4" ] && cp -f "$ROOT/insumos/clip-fonte.mp4" "$IN/" || true
 [ -f "$ROOT/insumos/BQT.mp4" ] && cp -f "$ROOT/insumos/BQT.mp4" "$IN/" || true
 
 echo "=== [5/5] Subir servidor ==="
