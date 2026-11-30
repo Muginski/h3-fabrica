@@ -27,15 +27,20 @@ cd ComfyUI
 # v7 (2026-11-29g): venv obrigatório — pip do sistema do Ubuntu 24.04 trava em PEP 668
 [ -d .venv ] || python3 -m venv .venv
 PY="$PWD/.venv/bin/python"
-"$PY" -m pip install --upgrade pip
-"$PY" -m pip install -r requirements.txt
-# Torch com CUDA 13 (model card H3: int8_convrot prefere pytorch cu130; pods atuais rodam CUDA 13.x)
-"$PY" -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
+"$PY" -m pip install --upgrade pip --retries 5 --timeout 60
+"$PY" -m pip install -r requirements.txt --retries 5 --timeout 60
+# v9: torch explicitamente ANTES de requirements — evita duplo download se o index já satisfizer
+"$PY" -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130 --retries 5 --timeout 60
 
 echo "=== [2/5] Nodes custom ==="
 mkdir -p custom_nodes && cd custom_nodes
 [ -d ComfyUI-VideoHelperSuite ] || git clone https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite
 [ -d ComfyUI-KJNodes ]          || git clone https://github.com/kijai/ComfyUI-KJNodes
+# v9: instalar requisitos dos nodes (antes só clonava — nodes quebrariam em runtime)
+cd "$ROOT/ComfyUI/custom_nodes"
+for n in ComfyUI-VideoHelperSuite ComfyUI-KJNodes; do
+  [ -f "$n/requirements.txt" ] && "$PY" -m pip install -r "$n/requirements.txt" --retries 5 --timeout 60 || echo "  AVISO req falhou em $n"
+done
 # RESOLVIDO (2026-11-29, docs.comfy.org/tutorials/video/minimax/minimax-h3):
 # os nós MiniMaxH3* (ReferenceToVideo, SigmaShift, MemoryEfficientSageAttentionPatch,
 # ModelAttentionBackend, BlockSparseAttention, ResolutionSelector) já VÊM NO CORE
@@ -46,11 +51,11 @@ cd "$ROOT/ComfyUI"
 
 echo "=== [3/5] Pesos (~45 GB) ==="
 HF="https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main"
-dl() { # dl <url> <destino relativo dentro de models/>
+dl() { # dl <url> <destino relativo dentro de models/> — v9: retoma parcial (-C -)
   d="$ROOT/ComfyUI/models/$2"; mkdir -p "$(dirname "$d")"
   [ -f "$d" ] && { echo "  ok já existe: $2"; return; }
   echo "  baixando: $2"
-  curl -L --fail --retry 3 -o "$d.part" "$1" && mv "$d.part" "$d"
+  curl -L --fail --retry 5 --continue-at - -o "$d.part" "$1" && mv "$d.part" "$d"
 }
 # v8 (2026-11-29h): os dois pesos grandes descem EM PARALELO (~10min de ganho)
 dl "$HF/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors" "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors" &  # 21 GB
